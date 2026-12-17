@@ -11,7 +11,7 @@ Choose what every mouse button does in [VS Code](https://github.com/microsoft/vs
 
 [1,941 people asked for this](https://github.com/microsoft/vscode/issues/3130), and the request has been open since February 2016 (counted on 2026-12-17).
 
-**Asked for in** [vscode #3130](https://github.com/microsoft/vscode/issues/3130).
+**Asked for in** [vscode #3130](https://github.com/microsoft/vscode/issues/3130) ([our answer](https://github.com/microsoft/vscode/issues/3130#issuecomment-7813298099)).
 
 ## Install
 

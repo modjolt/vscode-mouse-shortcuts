@@ -1,0 +1,555 @@
+diff --git a/src/vs/base/browser/mouseKeybinding.ts b/src/vs/base/browser/mouseKeybinding.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a13facbdb8924d955a08a7dacded7e09153c84cc
+--- /dev/null
++++ b/src/vs/base/browser/mouseKeybinding.ts
+@@ -0,0 +1,55 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import { KeyCode, KeyCodeUtils } from '../common/keyCodes.js';
++import { IMouseWheelEvent, StandardWheelEvent } from './mouseEvent.js';
++
++/** A press of a mouse button or a turn of the wheel, in the shape in which the keybinding service takes keys. */
++export interface IMouseChord {
++	readonly _standardKeyboardEventBrand: true;
++	readonly ctrlKey: boolean;
++	readonly shiftKey: boolean;
++	readonly altKey: boolean;
++	readonly metaKey: boolean;
++	readonly altGraphKey: boolean;
++	readonly keyCode: KeyCode;
++	readonly code: string;
++}
++
++/** The chord of a `mousedown`, or `undefined` for the third and later clicks of a row and for buttons without a name. */
++export function mouseDownToChord(e: MouseEvent): IMouseChord | undefined {
++	switch (e.button) {
++		case 0: return e.detail > 2 ? undefined : toChord(e, e.detail === 2 ? KeyCode.DoubleClick : KeyCode.Click);
++		case 1: return toChord(e, KeyCode.MiddleClick);
++		case 2: return toChord(e, KeyCode.RightClick);
++		case 3: return toChord(e, KeyCode.MouseBack);
++		case 4: return toChord(e, KeyCode.MouseForward);
++		default: return undefined;
++	}
++}
++
++/** The chord of a `wheel` event and how far it turned, where 1 is a notch of a mouse wheel. */
++export function wheelToChord(e: WheelEvent): { readonly chord: IMouseChord; readonly distance: number } | undefined {
++	const wheel = new StandardWheelEvent(e as unknown as IMouseWheelEvent);
++	// With shift held, macOS turns a vertical wheel into a horizontal one.
++	const delta = e.shiftKey && !wheel.deltaY ? wheel.deltaX : wheel.deltaY;
++	if (!delta || (!e.shiftKey && Math.abs(wheel.deltaX) > Math.abs(wheel.deltaY))) {
++		return undefined;
++	}
++	return { chord: toChord(e, delta > 0 ? KeyCode.WheelUp : KeyCode.WheelDown), distance: Math.abs(delta) };
++}
++
++function toChord(e: MouseEvent, keyCode: KeyCode): IMouseChord {
++	return {
++		_standardKeyboardEventBrand: true,
++		ctrlKey: e.ctrlKey,
++		shiftKey: e.shiftKey,
++		altKey: e.altKey,
++		metaKey: e.metaKey,
++		altGraphKey: false,
++		keyCode,
++		code: KeyCodeUtils.toString(keyCode),
++	};
++}
+diff --git a/src/vs/base/common/keyCodes.ts b/src/vs/base/common/keyCodes.ts
+index c81e62f98f7ff85fe9a0b14ccfcfff5d0bc6008a..dadb77ad5d2b130e6fa7cb1c94bb3d5a0a089def 100644
+--- a/src/vs/base/common/keyCodes.ts
++++ b/src/vs/base/common/keyCodes.ts
+@@ -218,6 +218,18 @@ export const enum KeyCode {
+ 	 */
+ 	Clear,
+ 
++	/**
++	 * Mouse buttons and the wheel, so that a keybinding can name them.
++	 */
++	Click,
++	DoubleClick,
++	MiddleClick,
++	RightClick,
++	MouseBack,
++	MouseForward,
++	WheelUp,
++	WheelDown,
++
+ 	/**
+ 	 * Placed last to cover the length of the enum.
+ 	 * Please do not depend on this value!
+@@ -424,6 +436,16 @@ export const enum ScanCode {
+ 	MailForward,
+ 	MailSend,
+ 
++	// Not keys: mouse buttons and the wheel, see `KeyCode`.
++	Click,
++	DoubleClick,
++	MiddleClick,
++	RightClick,
++	MouseBack,
++	MouseForward,
++	WheelUp,
++	WheelDown,
++
+ 	MAX_VALUE
+ }
+ 
+@@ -692,6 +714,16 @@ for (let i = 0; i <= KeyCode.MAX_VALUE; i++) {
+ 		[1, ScanCode.MailForward, 'MailForward', KeyCode.Unknown, empty, 0, empty, empty, empty],
+ 		[1, ScanCode.MailSend, 'MailSend', KeyCode.Unknown, empty, 0, empty, empty, empty],
+ 
++		// Mouse buttons and the wheel have no key event of their own.
++		[1, ScanCode.Click, 'Click', KeyCode.Click, 'Click', 0, empty, empty, empty],
++		[1, ScanCode.DoubleClick, 'DoubleClick', KeyCode.DoubleClick, 'DoubleClick', 0, empty, empty, empty],
++		[1, ScanCode.MiddleClick, 'MiddleClick', KeyCode.MiddleClick, 'MiddleClick', 0, empty, empty, empty],
++		[1, ScanCode.RightClick, 'RightClick', KeyCode.RightClick, 'RightClick', 0, empty, empty, empty],
++		[1, ScanCode.MouseBack, 'MouseBack', KeyCode.MouseBack, 'MouseBack', 0, empty, empty, empty],
++		[1, ScanCode.MouseForward, 'MouseForward', KeyCode.MouseForward, 'MouseForward', 0, empty, empty, empty],
++		[1, ScanCode.WheelUp, 'WheelUp', KeyCode.WheelUp, 'WheelUp', 0, empty, empty, empty],
++		[1, ScanCode.WheelDown, 'WheelDown', KeyCode.WheelDown, 'WheelDown', 0, empty, empty, empty],
++
+ 		// See https://lists.w3.org/Archives/Public/www-dom/2010JulSep/att-0182/keyCode-spec.html
+ 		// If an Input Method Editor is processing key input and the event is keydown, return 229.
+ 		[1, ScanCode.None, empty, KeyCode.KEY_IN_COMPOSITION, 'KeyInComposition', 229, empty, empty, empty],
+@@ -799,6 +831,11 @@ export namespace KeyCodeUtils {
+ 			return null;
+ 		}
+ 
++		if (isMouseKeyCode(keyCode)) {
++			// Electron has no accelerators for the mouse, and throws on names it does not know.
++			return null;
++		}
++
+ 		switch (keyCode) {
+ 			case KeyCode.UpArrow:
+ 				return 'Up';
+@@ -828,6 +865,10 @@ export function KeyChord(firstPart: number, secondPart: number): number {
+ 	return (firstPart | chordPart) >>> 0;
+ }
+ 
++export function isMouseKeyCode(keyCode: KeyCode): boolean {
++	return keyCode >= KeyCode.Click && keyCode <= KeyCode.WheelDown;
++}
++
+ export function isModifierKey(keyCode: KeyCode): boolean {
+ 	return (
+ 		keyCode === KeyCode.Ctrl
+diff --git a/src/vs/editor/common/standalone/standaloneEnums.ts b/src/vs/editor/common/standalone/standaloneEnums.ts
+index dc0972df973dbb9b3bf285ff9d8e51e2c539f147..612a5fb83566be07ea7452a56ff9428c3007fe5c 100644
+--- a/src/vs/editor/common/standalone/standaloneEnums.ts
++++ b/src/vs/editor/common/standalone/standaloneEnums.ts
+@@ -668,11 +668,22 @@ export enum KeyCode {
+ 	 * VK_CLEAR, 0x0C, CLEAR key
+ 	 */
+ 	Clear = 131,
++	/**
++	 * Mouse buttons and the wheel, so that a keybinding can name them.
++	 */
++	Click = 132,
++	DoubleClick = 133,
++	MiddleClick = 134,
++	RightClick = 135,
++	MouseBack = 136,
++	MouseForward = 137,
++	WheelUp = 138,
++	WheelDown = 139,
+ 	/**
+ 	 * Placed last to cover the length of the enum.
+ 	 * Please do not depend on this value!
+ 	 */
+-	MAX_VALUE = 132
++	MAX_VALUE = 140
+ }
+ 
+ export enum MarkerSeverity {
+diff --git a/src/vs/monaco.d.ts b/src/vs/monaco.d.ts
+index d5efde3ee843fdb46914ed565eb8b31283971398..1b8d4da88f1cd23e28cc34b37b30e1fc133745a0 100644
+--- a/src/vs/monaco.d.ts
++++ b/src/vs/monaco.d.ts
+@@ -456,11 +456,22 @@ declare namespace monaco {
+ 		 * VK_CLEAR, 0x0C, CLEAR key
+ 		 */
+ 		Clear = 131,
++		/**
++		 * Mouse buttons and the wheel, so that a keybinding can name them.
++		 */
++		Click = 132,
++		DoubleClick = 133,
++		MiddleClick = 134,
++		RightClick = 135,
++		MouseBack = 136,
++		MouseForward = 137,
++		WheelUp = 138,
++		WheelDown = 139,
+ 		/**
+ 		 * Placed last to cover the length of the enum.
+ 		 * Please do not depend on this value!
+ 		 */
+-		MAX_VALUE = 132
++		MAX_VALUE = 140
+ 	}
+ 	export class KeyMod {
+ 		static readonly CtrlCmd: number;
+diff --git a/src/vs/workbench/contrib/keybindings/browser/keybindings.contribution.ts b/src/vs/workbench/contrib/keybindings/browser/keybindings.contribution.ts
+index 1087ba673b459b8f42f3f3d76fca08909bf35bb8..ac10ea70e2afa67288b10a8fd9a57c79c043c5d5 100644
+--- a/src/vs/workbench/contrib/keybindings/browser/keybindings.contribution.ts
++++ b/src/vs/workbench/contrib/keybindings/browser/keybindings.contribution.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import './mouseKeybindings.js';
+ import * as nls from '../../../../nls.js';
+ import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
+ import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+diff --git a/src/vs/workbench/contrib/keybindings/browser/mouseKeybindings.ts b/src/vs/workbench/contrib/keybindings/browser/mouseKeybindings.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f67a166678c1dc32f85f6136bbf3cafd65ab0b78
+--- /dev/null
++++ b/src/vs/workbench/contrib/keybindings/browser/mouseKeybindings.ts
+@@ -0,0 +1,225 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import { addDisposableListener, EventType, isHTMLElement, onDidRegisterWindow } from '../../../../base/browser/dom.js';
++import { mainWindow } from '../../../../base/browser/window.js';
++import { IMouseChord, mouseDownToChord, wheelToChord } from '../../../../base/browser/mouseKeybinding.js';
++import { Event } from '../../../../base/common/event.js';
++import { KeyCode } from '../../../../base/common/keyCodes.js';
++import { Disposable, DisposableStore, IDisposable } from '../../../../base/common/lifecycle.js';
++import { CoreNavigationCommands } from '../../../../editor/browser/coreCommands.js';
++import { ICodeEditor, MouseTargetType } from '../../../../editor/browser/editorBrowser.js';
++import { ICodeEditorService } from '../../../../editor/browser/services/codeEditorService.js';
++import { Position } from '../../../../editor/common/core/position.js';
++import { localize2 } from '../../../../nls.js';
++import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
++import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
++import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
++import { ResultKind } from '../../../../platform/keybinding/common/keybindingResolver.js';
++import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
++
++const ADD_CURSOR_AT_CLICK = 'editor.action.addCursorAtClick';
++const SELECT_WORD_AT_CLICK = 'editor.action.selectWordAtClick';
++
++/** Where the last click that ran a command was, for the commands that start from the click and not from the cursor. */
++let lastClick: { readonly editor: ICodeEditor; readonly position: Position } | undefined;
++
++/**
++ * Runs the keybindings of mouse buttons and of the wheel, such as `ctrl+click`, `middleclick` and `alt+wheelup`.
++ *
++ * A click that has a keybinding does only what the keybinding says: nothing else in the window sees it. A click without one
++ * is not touched.
++ */
++class MouseKeybindings extends Disposable implements IWorkbenchContribution {
++
++	static readonly ID = 'workbench.contrib.mouseKeybindings';
++
++	/** The dispatch strings of all chords in use, so that a click without a keybinding costs one lookup. */
++	private _bound: Set<string> | undefined;
++
++	/** What to do with the events that follow the `mousedown` of a click that has a keybinding. */
++	private _rest: 'stop' | 'plain' | undefined;
++
++	private _wheel = { dispatch: '', distance: 0, time: 0, ran: 0 };
++
++	constructor(
++		@IKeybindingService private readonly keybindingService: IKeybindingService,
++		@ICodeEditorService private readonly codeEditorService: ICodeEditorService,
++	) {
++		super();
++
++		this._register(keybindingService.onDidUpdateKeybindings(() => this._bound = undefined));
++		this._register(Event.runAndSubscribe(onDidRegisterWindow, ({ window, disposables }) => disposables.add(this._listen(window)), { window: mainWindow, disposables: this._store }));
++	}
++
++	private _listen(window: Window): IDisposable {
++		const disposables = new DisposableStore();
++		disposables.add(addDisposableListener(window, EventType.MOUSE_DOWN, e => this._onMouseDown(e), true));
++		for (const type of [EventType.MOUSE_UP, EventType.CLICK, EventType.AUXCLICK, EventType.DBLCLICK, EventType.CONTEXT_MENU]) {
++			disposables.add(addDisposableListener(window, type, (e: MouseEvent) => this._finish(e), true));
++		}
++		// The menu key opens a context menu too.
++		disposables.add(addDisposableListener(window, EventType.KEY_DOWN, () => this._rest = undefined, true));
++		disposables.add(addDisposableListener(window, EventType.WHEEL, (e: WheelEvent) => this._onWheel(e), { capture: true, passive: false }));
++		return disposables;
++	}
++
++	private _onMouseDown(e: MouseEvent): void {
++		this._rest = undefined;
++		const chord = mouseDownToChord(e);
++		if (!chord || !this._isBound(chord) || !isHTMLElement(e.target) && !(e.target instanceof SVGElement)) {
++			return;
++		}
++		const target = e.target as HTMLElement;
++		const editor = this._editorOf(target);
++		const position = editor && textPositionOf(editor, e);
++		if (editor && position) {
++			// As any click does, and before the `when` clauses are read.
++			editor.focus();
++		}
++
++		const command = this._resolve(chord, target, !!editor, !!position);
++		if (command === undefined) {
++			return;
++		}
++		if (command === '' && e.button === 0) {
++			// `"command": ""` takes away what VS Code does for this combination: what is left is a click.
++			this._rest = 'plain';
++			return this._finish(e);
++		}
++
++		this._rest = 'stop';
++		this._finish(e);
++		if (editor && position) {
++			lastClick = { editor, position };
++			if (movesCursor(command) && !editor.getSelections()?.some(s => !s.isEmpty() && s.containsPosition(position))) {
++				editor.setPosition(position, 'mouse');
++			}
++		}
++		this.keybindingService.dispatchEvent(chord, target);
++	}
++
++	private _finish(e: MouseEvent): void {
++		// Not the clicks that a command makes itself, such as on a link to download.
++		if (!this._rest || !e.isTrusted) {
++			return;
++		}
++		if (this._rest === 'stop') {
++			e.preventDefault();
++			e.stopImmediatePropagation();
++			return;
++		}
++		for (const modifier of ['ctrlKey', 'shiftKey', 'altKey', 'metaKey']) {
++			Object.defineProperty(e, modifier, { value: false });
++		}
++	}
++
++	private _onWheel(e: WheelEvent): void {
++		const wheel = wheelToChord(e);
++		if (!wheel || !this._isBound(wheel.chord) || !isHTMLElement(e.target)) {
++			return;
++		}
++		const editor = this._editorOf(e.target);
++		const command = this._resolve(wheel.chord, e.target, !!editor, !!editor && !!textPositionOf(editor, e));
++		if (command === undefined) {
++			return;
++		}
++		e.preventDefault();
++		e.stopImmediatePropagation();
++
++		// A notch of a wheel can be one event, and a swipe on a trackpad is many small ones: run at the start, then once a notch.
++		const dispatch = this._dispatchOf(wheel.chord);
++		const previous = this._wheel;
++		const starts = previous.dispatch !== dispatch || e.timeStamp - previous.time > 200;
++		const distance = starts ? 1 : previous.distance + wheel.distance;
++		const runs = distance >= 1 && (starts || e.timeStamp - previous.ran >= 40);
++		this._wheel = { dispatch, distance: runs ? 0 : distance, time: e.timeStamp, ran: runs ? e.timeStamp : previous.ran };
++		if (runs && command !== '') {
++			this.keybindingService.dispatchEvent(wheel.chord, e.target);
++		}
++	}
++
++	/**
++	 * The command of a chord here: `''` for a keybinding without a command, or for the first chord of several, and `undefined`
++	 * when there is no keybinding here.
++	 */
++	private _resolve(chord: IMouseChord, target: HTMLElement, inEditor: boolean, inText: boolean): string | undefined {
++		if (target.closest('.defineKeybindingWidget')) {
++			return undefined; // being recorded
++		}
++		const result = this.keybindingService.softDispatch(chord, target);
++		if (result.kind === ResultKind.NoMatchingKb) {
++			return undefined;
++		}
++		const anywhere = chord.keyCode === KeyCode.MouseBack || chord.keyCode === KeyCode.MouseForward;
++		if (!anywhere && (inEditor ? !inText : !result.item?.when)) {
++			// In an editor, text only: the line numbers, the scrollbar and the find widget keep their clicks. In the rest of the
++			// window, only with a `when` clause: otherwise `middleclick` would no longer close a tab, and `click` nothing at all.
++			return undefined;
++		}
++		return result.kind === ResultKind.KbFound ? result.commandId ?? '' : 'chord';
++	}
++
++	private _dispatchOf(chord: IMouseChord): string {
++		return this.keybindingService.resolveKeyboardEvent(chord).getDispatchChords()[0] ?? '';
++	}
++
++	private _isBound(chord: IMouseChord): boolean {
++		this._bound ??= new Set(this.keybindingService.getKeybindings().flatMap(k => k.chords));
++		return this._bound.has(this._dispatchOf(chord));
++	}
++
++	private _editorOf(target: Node): ICodeEditor | undefined {
++		let result: ICodeEditor | undefined;
++		for (const editor of this.codeEditorService.listCodeEditors()) {
++			const node = editor.getContainerDomNode();
++			// The innermost: a peek view has an editor inside an editor.
++			if (editor.hasModel() && node.contains(target) && (!result || result.getContainerDomNode().contains(node))) {
++				result = editor;
++			}
++		}
++		return result;
++	}
++}
++
++function textPositionOf(editor: ICodeEditor, e: MouseEvent): Position | undefined {
++	const target = editor.getTargetAtClientPoint(e.clientX, e.clientY);
++	return target && (target.type === MouseTargetType.CONTENT_TEXT || target.type === MouseTargetType.CONTENT_EMPTY) ? target.position : undefined;
++}
++
++/** Commands for the code at the cursor are for the code at the click. Commands of the window, such as Go Back, are not. */
++function movesCursor(command: string): boolean {
++	return command !== 'chord' && command !== '' && command !== ADD_CURSOR_AT_CLICK && !command.startsWith('workbench.');
++}
++
++registerWorkbenchContribution2(MouseKeybindings.ID, MouseKeybindings, WorkbenchPhase.BlockRestore);
++
++registerAction2(class AddCursorAtClickAction extends Action2 {
++	constructor() {
++		super({ id: ADD_CURSOR_AT_CLICK, title: localize2('addCursorAtClick', "Add Cursor at Click"), f1: true });
++	}
++
++	run(accessor: ServicesAccessor): void {
++		const viewModel = lastClick?.editor._getViewModel();
++		if (lastClick && viewModel) {
++			CoreNavigationCommands.CreateCursor.runCoreEditorCommand(viewModel, { source: 'mouse', position: lastClick.position });
++			lastClick.editor.focus();
++		}
++	}
++});
++
++registerAction2(class SelectWordAtClickAction extends Action2 {
++	constructor() {
++		super({ id: SELECT_WORD_AT_CLICK, title: localize2('selectWordAtClick', "Select Word at Click"), f1: true });
++	}
++
++	run(accessor: ServicesAccessor): void {
++		const viewModel = lastClick?.editor._getViewModel();
++		if (lastClick && viewModel) {
++			CoreNavigationCommands.WordSelect.runCoreEditorCommand(viewModel, { source: 'mouse', position: lastClick.position });
++			lastClick.editor.focus();
++		}
++	}
++});
+diff --git a/src/vs/workbench/contrib/preferences/browser/keybindingWidgets.ts b/src/vs/workbench/contrib/preferences/browser/keybindingWidgets.ts
+index b6a6170b071b3088606176c13f81706296ead3bc..1bedb4fe6e5b4d8669b0b2e2a53eb96ec0593b1c 100644
+--- a/src/vs/workbench/contrib/preferences/browser/keybindingWidgets.ts
++++ b/src/vs/workbench/contrib/preferences/browser/keybindingWidgets.ts
+@@ -15,6 +15,7 @@ import { ResolvedKeybinding } from '../../../../base/common/keybindings.js';
+ import * as dom from '../../../../base/browser/dom.js';
+ import * as aria from '../../../../base/browser/ui/aria/aria.js';
+ import { IKeyboardEvent, StandardKeyboardEvent } from '../../../../base/browser/keyboardEvent.js';
++import { IMouseChord, mouseDownToChord, wheelToChord } from '../../../../base/browser/mouseKeybinding.js';
+ import { FastDomNode, createFastDomNode } from '../../../../base/browser/fastDomNode.js';
+ import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
+ import { IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
+@@ -27,6 +28,10 @@ import { Promises, timeout } from '../../../../base/common/async.js';
+ import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
+ import { defaultInputBoxStyles, defaultKeybindingLabelStyles } from '../../../../platform/theme/browser/defaultStyles.js';
+ 
++function hasKey(e: IKeyboardEvent | IMouseChord): e is IKeyboardEvent {
++	return !!(e as IKeyboardEvent).browserEvent;
++}
++
+ export interface KeybindingsSearchOptions extends SearchOptions {
+ 	recordEnter?: boolean;
+ 	quoteRecordedKeys?: boolean;
+@@ -79,6 +84,30 @@ export class KeybindingsSearchWidget extends SearchWidget {
+ 		}));
+ 	}
+ 
++	/** Records clicks and the wheel inside `element` too, except a plain click, which is how one gets to the input. */
++	startRecordingMouse(element: HTMLElement): void {
++		const record = (e: MouseEvent, chord: IMouseChord) => {
++			e.preventDefault(); // keeps the focus in the input
++			e.stopPropagation();
++			this.printKeybinding(chord);
++		};
++		this.recordDisposables.add(dom.addDisposableListener(element, dom.EventType.MOUSE_DOWN, (e: MouseEvent) => {
++			const chord = mouseDownToChord(e);
++			if (chord && !(chord.keyCode === KeyCode.Click && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey)) {
++				record(e, chord);
++			}
++		}, true));
++		this.recordDisposables.add(dom.addDisposableListener(element, dom.EventType.CONTEXT_MENU, e => dom.EventHelper.stop(e, true), true));
++		let lastWheel = 0;
++		this.recordDisposables.add(dom.addDisposableListener(element, dom.EventType.WHEEL, (e: WheelEvent) => {
++			const wheel = wheelToChord(e);
++			if (wheel && e.timeStamp - lastWheel > 500) { // one for a swipe
++				record(e, wheel.chord);
++			}
++			lastWheel = e.timeStamp;
++		}, { passive: false }));
++	}
++
+ 	stopRecordingKeys(): void {
+ 		this._chords = null;
+ 		this.recordDisposables.clear();
+@@ -104,9 +133,10 @@ export class KeybindingsSearchWidget extends SearchWidget {
+ 		this.printKeybinding(keyboardEvent);
+ 	}
+ 
+-	private printKeybinding(keyboardEvent: IKeyboardEvent): void {
++	private printKeybinding(keyboardEvent: IKeyboardEvent | IMouseChord): void {
+ 		const keybinding = this.keybindingService.resolveKeyboardEvent(keyboardEvent);
+-		const info = `code: ${keyboardEvent.browserEvent.code}, keyCode: ${keyboardEvent.browserEvent.keyCode}, key: ${keyboardEvent.browserEvent.key} => UI: ${keybinding.getAriaLabel()}, user settings: ${keybinding.getUserSettingsLabel()}, dispatch: ${keybinding.getDispatchChords()[0]}`;
++		const source = hasKey(keyboardEvent) ? keyboardEvent.browserEvent : { code: keyboardEvent.code, keyCode: 0, key: keyboardEvent.code };
++		const info = `code: ${source.code}, keyCode: ${source.keyCode}, key: ${source.key} => UI: ${keybinding.getAriaLabel()}, user settings: ${keybinding.getUserSettingsLabel()}, dispatch: ${keybinding.getDispatchChords()[0]}`;
+ 		const options = this.options as KeybindingsSearchOptions;
+ 
+ 		if (!this._chords) {
+@@ -166,7 +196,7 @@ export class DefineKeybindingWidget extends Widget {
+ 		this._domNode.setWidth(DefineKeybindingWidget.WIDTH);
+ 		this._domNode.setHeight(DefineKeybindingWidget.HEIGHT);
+ 
+-		const message = nls.localize('defineKeybinding.initial', "Press desired key combination and then press ENTER.");
++		const message = nls.localize('defineKeybinding.initial', "Press or click the desired combination here, then press ENTER.");
+ 		dom.append(this._domNode.domNode, dom.$('.message', undefined, message));
+ 
+ 		this._domNode.domNode.style.backgroundColor = asCssVariable(editorWidgetBackground);
+@@ -174,6 +204,7 @@ export class DefineKeybindingWidget extends Widget {
+ 
+ 		this._keybindingInputWidget = this._register(this.instantiationService.createInstance(KeybindingsSearchWidget, this._domNode.domNode, { ariaLabel: message, history: new Set([]), inputBoxStyles: defaultInputBoxStyles }));
+ 		this._keybindingInputWidget.startRecordingKeys();
++		this._keybindingInputWidget.startRecordingMouse(this._domNode.domNode);
+ 		this._register(this._keybindingInputWidget.onKeybinding(keybinding => this.onKeybinding(keybinding)));
+ 		this._register(this._keybindingInputWidget.onEnter(() => this.hide()));
+ 		this._register(this._keybindingInputWidget.onEscape(() => this.clearOrHide()));
+diff --git a/src/vs/workbench/services/keybinding/browser/keybindingService.ts b/src/vs/workbench/services/keybinding/browser/keybindingService.ts
+index 24bed0f0d0a143b7b7b8cd3aa1bac0bacf59b06d..38e56020f75ee33cf277606dfd7de2fd91e6fcb8 100644
+--- a/src/vs/workbench/services/keybinding/browser/keybindingService.ts
++++ b/src/vs/workbench/services/keybinding/browser/keybindingService.ts
+@@ -18,7 +18,7 @@ import { IJSONSchema, TypeFromJsonSchema } from '../../../../base/common/jsonSch
+ import { UserSettingsLabelProvider } from '../../../../base/common/keybindingLabels.js';
+ import { KeybindingParser } from '../../../../base/common/keybindingParser.js';
+ import { Keybinding, KeyCodeChord, ResolvedKeybinding, ScanCodeChord } from '../../../../base/common/keybindings.js';
+-import { IMMUTABLE_CODE_TO_KEY_CODE, KeyCode, KeyCodeUtils, KeyMod, ScanCode, ScanCodeUtils } from '../../../../base/common/keyCodes.js';
++import { isMouseKeyCode, IMMUTABLE_CODE_TO_KEY_CODE, KeyCode, KeyCodeUtils, KeyMod, ScanCode, ScanCodeUtils } from '../../../../base/common/keyCodes.js';
+ import { combinedDisposable, Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+ import * as objects from '../../../../base/common/objects.js';
+ import { isMacintosh, OperatingSystem, OS } from '../../../../base/common/platform.js';
+@@ -593,7 +593,7 @@ export class WorkbenchKeybindingService extends AbstractKeybindingService {
+ 	}
+ 
+ 	public resolveKeyboardEvent(keyboardEvent: IKeyboardEvent): ResolvedKeybinding {
+-		if (this.keyboardLayoutService.validateCurrentKeyboardMapping(keyboardEvent)) {
++		if (!isMouseKeyCode(keyboardEvent.keyCode) && this.keyboardLayoutService.validateCurrentKeyboardMapping(keyboardEvent)) {
+ 			// The key press shows that another layout is active: resolve it with that layout's mapper,
+ 			// unless the onDidChangeKeyboardLayout listener already took it
+ 			const keyboardMapper = this.keyboardLayoutService.getKeyboardMapper();
+@@ -935,7 +935,7 @@ class KeybindingsJsonSchema {
+ 			'properties': {
+ 				'key': {
+ 					'type': 'string',
+-					'description': nls.localize('keybindings.json.key', "Key or key sequence (separated by space)"),
++					'description': nls.localize('keybindings.json.key', "Key or key sequence (separated by space). Mouse: click, doubleclick, middleclick, rightclick, mouseback, mouseforward, wheelup and wheeldown, alone or with modifiers, such as ctrl+click."),
+ 				},
+ 				'command': {
+ 					'anyOf': [

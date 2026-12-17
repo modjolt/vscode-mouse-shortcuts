@@ -1,0 +1,1 @@
+I want to choose what each mouse click does in VS Code: name mouse buttons and the wheel in keybindings.json, such as ctrl+click, middleclick and shift+wheelup, run any command with them, and turn off the built-in ones (microsoft/vscode#3130)

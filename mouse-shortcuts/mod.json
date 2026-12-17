@@ -1,0 +1,101 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "mouse-shortcuts",
+  "title": "I want to choose what each mouse click does in VS Code: name mouse buttons…",
+  "app": "microsoft/vscode",
+  "upstream": "https://github.com/microsoft/vscode",
+  "base": {
+    "ref": "1.151.0",
+    "sha": "b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "clicks-run-commands",
+      "run": "node \"$MODJOLT_CHECKS/mouse-shortcuts.mjs\" change",
+      "timeout": 300
+    },
+    {
+      "name": "stock-unchanged",
+      "run": "node \"$MODJOLT_CHECKS/mouse-shortcuts.mjs\" stock",
+      "timeout": 300
+    }
+  ],
+  "files": [
+    "src/vs/base/browser/mouseKeybinding.ts",
+    "src/vs/base/common/keyCodes.ts",
+    "src/vs/editor/common/standalone/standaloneEnums.ts",
+    "src/vs/monaco.d.ts",
+    "src/vs/workbench/contrib/keybindings/browser/keybindings.contribution.ts",
+    "src/vs/workbench/contrib/keybindings/browser/mouseKeybindings.ts",
+    "src/vs/workbench/contrib/preferences/browser/keybindingWidgets.ts",
+    "src/vs/workbench/services/keybinding/browser/keybindingService.ts"
+  ],
+  "guards": [
+    "stock-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "clicks-run-commands"
+    ],
+    "guards": [
+      "stock-unchanged"
+    ],
+    "on": {
+      "version": "1.151.0",
+      "commit": "b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "node": "24.22.3",
+      "date": "2026-12-17"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "1.151.0",
+      "commit": "b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97",
+      "content": "b2cadd4196fcab2bf95e473f35eea7fc137d09abc6b4bad915407f217853ecb7",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "clicks-run-commands",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "stock-unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-17",
+      "exact": true
+    }
+  },
+  "setup": {
+    "install": "corepack pnpm install --frozen-lockfile",
+    "test": "npm test",
+    "hints": [],
+    "build": "mkdir -p .build/bin && corepack enable --install-directory .build/bin pnpm && PATH=\"$PWD/.build/bin:$PATH\" node build/next/build-fast.ts"
+  },
+  "hash": "b2cadd4196fcab2bf95e473f35eea7fc137d09abc6b4bad915407f217853ecb7",
+  "listing": {
+    "description": "I want to choose what each mouse click does in VS Code: name mouse buttons…, for microsoft/vscode 1.151.0. Community mod by Amit Spitzer. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "vscode-mod",
+      "vscode",
+      "javascript"
+    ]
+  }
+}

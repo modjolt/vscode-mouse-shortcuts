@@ -3,7 +3,7 @@
 <!-- modjolt:generated start -->
 <img src="images/modjolt-mark.png" alt="ModJolt" width="160">
 
-**Official ModJolt mod.** Not endorsed by Microsoft or the VS Code project.
+**Official [ModJolt](https://github.com/modjolt/modjolt) mod.** ModJolt: you describe the feature you want in an app, Claude Code builds it, and ModJolt keeps it working when the app updates. Not endorsed by Microsoft or the VS Code project.
 
 ![VS Code with keybindings.json below the code: a middle click goes to the definition, mouse button 4 goes back, command click selects the word and shift middle click adds a cursor](images/mouse-shortcuts.gif)
 
